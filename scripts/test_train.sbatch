@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --account=ACD115198
-#SBATCH --partition=8gpus
+#SBATCH --partition=gb200_72gpu
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8

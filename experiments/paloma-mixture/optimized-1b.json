@@ -1,0 +1,82 @@
+{
+  "run_id": "paloma-mixture-1b-opt-5121114112-20261130",
+  "model_size": "1b",
+  "manifest": "/work/asciibase64/upwash/paloma-mixture-20261130/datasets/final-opt-5121114112/manifest.json",
+  "manifest_sha256": "41e19da0d86697cf1b6bcf78e53753adca3a7a6e56159d67e5795bdec94e2a8f",
+  "source_quotas": {
+    "c4": {
+      "native": 485895938,
+      "proxy": 0
+    },
+    "mc4-en": {
+      "native": 485895937,
+      "proxy": 0
+    },
+    "falcon-refinedweb": {
+      "native": 485895937,
+      "proxy": 0
+    },
+    "redpajama": {
+      "native": 338927413,
+      "proxy": 0
+    },
+    "c4-100-domains": {
+      "native": 916903522,
+      "proxy": 336155989
+    },
+    "dolma": {
+      "native": 281708324,
+      "proxy": 0
+    },
+    "m2d2-s2orc": {
+      "native": 282369246,
+      "proxy": 0
+    },
+    "m2d2-wikipedia": {
+      "native": 399412118,
+      "proxy": 324834314
+    },
+    "wikitext-103": {
+      "native": 36403081,
+      "proxy": 2968091
+    },
+    "ptb": {
+      "native": 346627,
+      "proxy": 14303111
+    },
+    "dolma-100-subreddits": {
+      "native": 425539438,
+      "proxy": 0
+    },
+    "dolma-100-programming-languages": {
+      "native": 236058398,
+      "proxy": 0
+    },
+    "twitteraae": {
+      "native": 13096361,
+      "proxy": 0
+    },
+    "manosphere": {
+      "native": 18133423,
+      "proxy": 0
+    },
+    "gab": {
+      "native": 18133422,
+      "proxy": 0
+    },
+    "4chan": {
+      "native": 18133422,
+      "proxy": 0
+    }
+  },
+  "tokens": 5121114112,
+  "muon_lr": 0.003,
+  "warmup_steps": 76,
+  "checkpoint_every": 5000,
+  "partition": "gb200_72gpu",
+  "walltime": "03:21:00",
+  "estimated_train_seconds": 10805,
+  "conservative_tokens_per_second": 474000,
+  "decision": "/work/asciibase64/upwash/paloma-mixture-20261130/paired-fit.json",
+  "decision_sha256": "af770a6b40cffafc7323154eff9d67b9a6765e129da541887c794f5daddd51d8"
+}

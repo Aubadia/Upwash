@@ -7,7 +7,6 @@ from pathlib import Path
 import shlex
 from statistics import fmean
 import sys
-import time
 
 import torch
 from transformers import AutoTokenizer
@@ -20,7 +19,7 @@ from flock.eval.run import score_task
 from flock.eval.tasks.paloma import PALOMA
 from flock.eval.tasks.suite import pins
 
-from scripts.sync_dclm_flock import ENTITY, PROJECT
+from scripts.sync_dclm_flock import ENTITY, PROJECT, verify_flock_summary
 from scripts.train_dclm_150m import BOS, DCLM_URI, DATASET_VERSION, EOS, build_model
 from upwash.config import ModelConfig
 
@@ -101,9 +100,6 @@ def score(checkpoint, tokenizer_dir, out, *, limit, batch_tokens, allow_training
 def publish_oj(out, run_id, summary):
     import wandb
 
-    from flock.cli.api import Api
-    from flock.cli.credentials import resolve
-
     if summary["limit_per_task"] is not None or len(summary["paloma_source_bpb"]) != 9:
         raise ValueError("The Lab 7 summary requires all nine Paloma sources without a document limit")
     values = {
@@ -121,19 +117,7 @@ def publish_oj(out, run_id, summary):
     with run:
         run.summary.update({**values, "paloma_macro_bpb": values["paloma_ppl"]})
 
-    credentials = resolve()
-    if credentials is None:
-        raise RuntimeError("A Flock CLI sign-in is required to verify the published summary")
-    api = Api(credentials.host, credentials.token)
-    for _ in range(6):
-        response = api.get(f"projects/{ENTITY}/{PROJECT}/runs/{run_id}")
-        response.raise_for_status()
-        remote = response.json()["summary"]
-        if all(remote.get(key) == value for key, value in values.items()):
-            print(f"FLOCK verified OJ summary {values}", flush=True)
-            return
-        time.sleep(5)
-    raise RuntimeError(f"Flock did not return the published OJ summary for {run_id}")
+    verify_flock_summary(run_id, values)
 
 
 def main():

@@ -2,10 +2,10 @@
 set -eu
 
 project_root="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-python="$project_root/.venv/bin/python"
+python="${UPWASH_PYTHON:-$project_root/.venv/bin/python}"
 
 if [ ! -x "$python" ]; then
-    printf '%s\n' "Missing .venv/bin/python. Prepare the project's virtual environment first." >&2
+    printf '%s\n' "Python executable unavailable. Prepare the project's virtual environment first." >&2
     exit 1
 fi
 

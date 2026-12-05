@@ -15,7 +15,7 @@ Read [docs/Architecture.md](docs/Architecture.md) and the relevant source and te
 ## Compute on nano4
 
 - Submit all compute-intensive workloads on nano4 through Slurm with `sbatch`. This includes CPU- and GPU-intensive training, evaluation, benchmarks, data processing, and tests.
-- Store Slurm batch scripts under the repository's `scripts/` directory. From the repository root, submit a script with `sbatch scripts/<job>.sbatch`.
+- Use the `gb200_72gpu` partition for all new submissions. Store Slurm batch scripts under the repository's `scripts/` directory. From the repository root, submit a script with `sbatch scripts/<job>.sbatch`.
 
 ## Ownership and Editing Boundaries
 

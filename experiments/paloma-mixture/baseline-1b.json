@@ -1,0 +1,30 @@
+{
+  "run_id": "paloma-mixture-1b-baseline-20261130",
+  "model_size": "1b",
+  "manifest": "/work/asciibase64/upwash/datasets/paloma-mix-30b-v1/filled-30b/manifest.json",
+  "manifest_sha256": "c0393a24d3ac4eddfdef26c46c477e7a611eaf5cc42ea74a0f175a2cef4515b6",
+  "source_quotas": {
+    "c4": 485902820,
+    "mc4-en": 485902820,
+    "wikitext-103": 128974205,
+    "ptb": 47990402,
+    "redpajama": 338932214,
+    "falcon-refinedweb": 485902819,
+    "dolma": 1454709058,
+    "m2d2-s2orc": 8092381524,
+    "m2d2-wikipedia": 2372525495,
+    "c4-100-domains": 4754049190,
+    "dolma-100-subreddits": 4694061188,
+    "dolma-100-programming-languages": 4850029994,
+    "twitteraae": 350929814,
+    "manosphere": 485902819,
+    "gab": 485902819,
+    "4chan": 485902819
+  },
+  "tokens": 29999890432,
+  "muon_lr": 0.003,
+  "warmup_steps": 76,
+  "checkpoint_every": 5000,
+  "partition": "gb200_72gpu",
+  "walltime": "18:00:00"
+}

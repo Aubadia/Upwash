@@ -1,6 +1,6 @@
 # Implementation Progress
 
-Last updated: 2026-11-21 (Asia/Taipei).
+Last updated: 2026-11-30 (Asia/Taipei).
 
 Merge verification: merged `origin/main` at `5d989c7` into `feat/Adaptor`.
 Resolved the progress-log conflict by retaining both branches' records. Adapted
@@ -22,6 +22,134 @@ grant counts, and the official final configuration remain clarification items
 before launching the affected runs.
 
 ## Resume Here
+
+The [p22 1B tail replay sweep](033-data-pipeline.md#p22-1b-tail-replay-sweep)
+completed all five horizons in 900638 on 24 GB200A GPUs.
+The 5.6B checkpoint led the dev comparison and scored 1.00256
+official test macro BPB in 904782. The result missed the 1.0
+target. Flock read-back confirmed the official score and
+5,039,980,544 fresh tokens for OJ accounting. Checkpoint-based
+continuation 906721 is running on 24 GB200A GPUs for 5.8B,
+6.0B, and 6.2B. Tracker 906722 has opened its Flock group.
+
+The [direct Flock stream comparison](033-data-pipeline.md#direct-flock-stream-mixture-comparison)
+completed 32 proxies, four refinements, and the matched 750M
+4B comparison. p22 won with fold-B macro BPB 1.12466 compared
+with 1.18388 for original filled-30B. Job 899457 scored the
+terminal p22 checkpoint at 1.03867 macro BPB on the full
+pinned Paloma test suite. Flock read-back verified both the
+comparison and the official test result.
+
+The [Paloma mixture search](033-data-pipeline.md#paloma-mixture-and-token-budget)
+now targets official Paloma BPB ≤ 1.0. The validation-only fit
+found no qualifying budget in the evaluated range. The updated
+[1B handoff](../experiments/paloma-mixture/bpb-1p0-1b.json) uses
+the full 30B corpus in one pass. The revised decision is logged
+in Flock. The 750M winner completed the original study's 4B
+validation at 1.13362 fold B BPB. The user will launch 1B.
+
+The [150M replay treatments](033-data-pipeline.md#filled-30b-150m-replay-treatments)
+use 40% WSD decay at 5B tokens. Jobs 886963, 886966, 886990, and
+886995 ran T1–T4 concurrently on eight H200s each. T3/T4 restored
+T0 milestones 22,888 and 34,332, with CPU gates releasing them
+independently. Preflight 886951 passed 26 cases and replay smoke
+886959 verified all five treatments. Next verify endpoint Flock
+summaries. The 1B runs were deferred.
+
+The [20B convergence checks and scheduler fork](033-data-pipeline.md#filled-30b-20b-convergence-checks-and-scheduler-fork)
+are running on H200/FA3. Jobs 881833 and 882007 concurrently test
+500M peak LRs 0.0025 and 0.0030 without LR decay. The latter replaced
+the prior pending job after shared space was freed. The 150M shared run 881839
+branches at update 91,553 into 881842 (normal decay) and 881845
+(fixed LR). Preflight 881828 passed 23 tests. The eight-GPU
+fork smoke 881832 restored both children from the same checkpoint
+and verified their terminal LRs. Production 881833 and 881839
+have finite early losses. Next verify scoring and the full endpoints.
+
+The [H200 incident](033-data-pipeline.md#h200-and-fa3-migration-for-the-filled-30b-runs)
+stopped both filled-30B runs on 2026-11-28. The 500M job logged
+CUDA `cudaErrorContained` in NCCL. The 750M cause is unconfirmed.
+H200 recovery jobs 880236 and 880309 restored updates 130,000
+and 80,000 and both advanced with finite losses. The 750M retry
+moved off a node that stalled before the resume marker. Read-back
+verified all five recovered Paloma scores in the original Flock runs.
+Next verify both endpoints and track shared checkpoint capacity.
+
+The [H200 and FA3 migration](033-data-pipeline.md#h200-and-fa3-migration-for-the-filled-30b-runs)
+is running both trainings and both Paloma evaluators concurrently on
+`h200_256gpu`. Jobs 879100 and 879097 restored the 500M and 750M at
+updates 20,000 and 5,000, respectively, and both produced finite FA3
+training losses. Preflight 879093 passed 21 tests and FA3 forward/backward.
+The original Flock runs resumed. Next verify the first H200 Paloma output.
+
+The [500M and 750M filled-30B runs](033-data-pipeline.md#500m-and-750m-filled-30b-runs)
+resumed under one allocation per model after the original concurrent
+jobs blocked Paloma evaluation on the account GPU limit. The 500M job
+879052 restored update 5,000 and is running training and evaluation on
+separate nodes. Tracker 879053 resumed the original Flock run. The 750M
+job 879054 waits for successful completion of 879052. Regression 879049
+passed 89 cases. Flock read-back verified the step-5,000 Paloma score
+at 1.347858327088238 macro BPB, and the worker removed the snapshot
+weights. Standalone Paloma job 879080 scores the 750M step-5,000
+snapshot while its eight-GPU training resume waits for 500M. Next
+checks are the 500M endpoint and 750M resume.
+
+
+The [paired Paloma 30B runs](033-data-pipeline.md#paired-150m-and-300m-30b-runs)
+are training as 875103 and 875543 after successful preflight 875100.
+The [300M retry](033-data-pipeline.md#30b-publication-and-paired-training-startup)
+passed its first training updates with the dynamic Triton launcher.
+The Torch spectral Muon base is 0.002, and the μP AdamW group uses
+a peak LR of 0.0032 at both widths.
+
+The [filled Paloma 5B 150M run](033-data-pipeline.md#filled-paloma-5b-150m-training)
+started on eight GB200s as Slurm 864843. Its one-pass horizon is
+38,146 updates and its checkpoint evaluations use Flock worker 864845
+and tracker 864846.
+
+The [30B Paloma expansion](033-data-pipeline.md#thirty-billion-token-paloma-shaped-mixture)
+published both the native-only artifact and the exact 30B filled artifact.
+Slurm 875099 completed the filled build and readback validation. The
+[source concurrency update](033-data-pipeline.md#concurrent-sources-in-the-30b-expansion)
+passed 20 tests in Slurm 874079 and supports three concurrent sources per
+phase. Builder 873498 resumed from 24.15B committed tokens and opened
+Gab and 4chan concurrently.
+The [C4 stage profile](033-data-pipeline.md#c4-domain-substitute-stage-profile)
+found high document overlap with the live inventory and found bulk reads
+faster than metadata projection followed by sparse text reads.
+The [exact hash snapshot](033-data-pipeline.md#exact-hash-snapshot-for-the-c4-domain-substitute)
+passed 22 tests and improved throughput 14% in A/B 874192 with matching
+output. Export 874176 overlapped native collection. The validated snapshot
+loaded in production. The [Lance S3 timeout recovery](033-data-pipeline.md#recovery-from-the-c4-lance-s3-timeout)
+passed 23 tests and restarted from 29.04B committed tokens.
+
+The [5B Paloma-shaped corpus](033-data-pipeline.md#five-billion-token-paloma-shaped-mixtures)
+has passing small-data tests and a verified 16-source preflight.
+The original pools now include pinned Hugging Face copies of RedPajama
+and the Penn Treebank training split. Slurm 864695 published and
+verified the 709,829,437-token native mixture and the 5B filled
+mixture after the Lance publication fix.
+
+The [Flock-only checkpoint pipeline](033-data-pipeline.md#flock-only-evaluation-for-new-lab-7-runs)
+routes new 150M runs to an independent GB200 worker for every saved
+checkpoint. The worker uses the full official Paloma test suite and
+syncs the results to the original training run on the token-count axis.
+GB200 verification passed 507 tests, reproduced the Dolma endpoint BPB,
+and read back both checkpoints in each of the DCLM and Pile smoke runs.
+The next full-horizon run is expected to publish 46 reports.
+
+The [Lab 7 BPB comparison](033-data-pipeline.md#lab-7-bpb-comparison--2026-11-26)
+verified the Dolma 150M endpoint and compared token-aligned Flock
+histories. The observed official test gap between the two 30B Dolma
+150M runs is 0.025095 BPB. The impact of individual training changes
+remains unresolved.
+
+The [Pile Uncopyrighted 150M GB200 run](033-data-pipeline.md#pile-uncopyrighted-150m-on-gb200-with-flashattention-4)
+has a verified Lance v1 manifest, profiled FA4 forward and backward kernels,
+a 400-step two-node smoke and a verified resume to step 401. The full suite
+passed 501 tests on GB200. Full-horizon training 858186 and Flock sync 858358
+are running, and Flock read-back verified training metrics through step 18,800.
+The final checkpoint and official Paloma score are pending.
 
 The 150M DCLM experiment on `experiment/Data-Curation-Baseline-DCLM` now has a
 [raw streaming baseline](033-data-pipeline.md#dclm-150m-raw-streaming-baseline--2026-11-23).
@@ -55,6 +183,12 @@ The [full-horizon update](033-data-pipeline.md#full-horizon-datadecide-training)
 schedules all five recipes to the original token cap with periodic local
 validation and official evaluation at the endpoint. Existing training
 resumes from the latest checkpoint and keeps the original Flock IDs.
+
+
+The full-horizon DataDecide monitor verified all five endpoints against
+the official Flock summaries. The [Dolma v1.7 baseline](033-data-pipeline.md#dolma-v17-150m-baseline)
+uses the same 150M hyperparameters and full horizon with a raw-text
+source mix from the 19 Flock training splits.
 
 
 Current task (2026-11-22): [033 — Data pipeline](033-data-pipeline.md), on branch `feat/data-pipeline`. Started from `main` at `e2efe61` and merged `main` at `6142f34` (PR #17) on 2026-11-22. It was renumbered from 028 because PR #17 took 028–032.

@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 from datetime import timedelta
 import hashlib
+from importlib.metadata import version
 from itertools import islice
 import json
 import math
@@ -17,11 +18,12 @@ import numpy as np
 import torch
 import torch.distributed as dist
 
+from scripts.flock_checkpoints import POLICY, enqueue
 from scripts.datadecide_paloma import atomic_json, read_json
 from scripts.train_dclm_150m import (
     BOS, CHECKPOINT_EVERY, EOS, ROOT, SEED, TOKENS_PER_STEP, TOTAL_STEPS,
     DCLMRun, evaluate_checkpoint,
-    load_tokenizer, open_datasets, packed_batches, paloma_data,
+    encoded_documents, load_tokenizer, open_datasets, packed_batches, paloma_data,
 )
 
 THRESHOLD = 1.25
@@ -231,8 +233,15 @@ def recover(args):
     checkpoint = run_dir / "latest.pt"
     saved = torch.load(checkpoint, map_location="cpu", mmap=True, weights_only=True)
     step, tokens = saved["step"], saved["tokens"]
-    if saved["config"] != RecipeRun(args).config:
+    runner = RecipeRun(args)
+    if saved["config"] != runner.config:
         raise ValueError("Checkpoint configuration differs from the requested run")
+    if saved["config"].get("eval_policy") == POLICY:
+        enqueue(run_dir, saved)
+        if step == args.stop_after:
+            runner.finish_flock_training(step)
+            return 75
+        return 0
     del saved
     path = run_dir / "metrics.jsonl"
     event = next((json.loads(line) for line in reversed(path.read_text().splitlines())
@@ -258,6 +267,8 @@ def recover(args):
 class RecipeRun(DCLMRun):
     def __init__(self, args):
         super().__init__(args)
+        if self.flock_eval and getattr(args, "early_stop", False):
+            raise ValueError("--early-stop is supported only for legacy runs")
         manifest = args.manifest.read_bytes()
         self.manifest = json.loads(manifest)
         members = self.manifest["recipes"][args.recipe]
@@ -267,31 +278,54 @@ class RecipeRun(DCLMRun):
             recipe=args.recipe, dataset=self.manifest["dataset"],
             recipe_manifest_sha256=hashlib.sha256(manifest).hexdigest(), paloma_threshold=THRESHOLD,
         )
+        if args.attention == "flash_attention_4":
+            self.config["flash_attention_4"] = {
+                package: version(package)
+                for package in ("flash-attn-4", "nvidia-cutlass-dsl", "transformers")
+            }
         self.stop = False
         self.final_metrics = None
         self.final_official = None
 
     def make_source(self, cursor):
-        from tokenizers import Tokenizer
-
-        dataset, paloma = open_datasets(self.manifest["dataset"], self.config["paloma"])
-        native_config = self.manifest["native_tokenizer"]
-        path = Path(native_config["path"])
-        if hashlib.sha256(path.read_bytes()).hexdigest() != native_config["sha256"]:
-            raise ValueError("Native tokenizer differs from the recipe manifest")
-        native = Tokenizer.from_file(str(path))
-        if native.token_to_id("<|endoftext|>") != native_config["eos"]:
-            raise ValueError("Unexpected native EOS ID")
+        data_format = self.manifest.get("format")
+        pins = self.manifest["dataset"] if data_format == "dolma_raw" else [self.manifest["dataset"]]
+        *datasets, paloma = open_datasets(*pins, self.config["paloma"], org=self.manifest.get("org"))
         self.tokenizer = load_tokenizer()
         index, self.validation = paloma_data(paloma)
+        if data_format == "dolma_raw":
+            from scripts.dolma_150m import encoded_dolma
+
+            documents = encoded_dolma(datasets, self.groups, self.tokenizer, index, cursor,
+                                      self.manifest["block_rows"])
+        elif data_format == "raw_text":
+            (dataset,) = datasets
+            if dataset.count_rows() != self.groups[0]:
+                raise ValueError("Training row count differs from the pinned manifest")
+            documents = encoded_documents(dataset, self.tokenizer, index, cursor)
+        else:
+            from tokenizers import Tokenizer
+
+            native_config = self.manifest["native_tokenizer"]
+            path = Path(native_config["path"])
+            if hashlib.sha256(path.read_bytes()).hexdigest() != native_config["sha256"]:
+                raise ValueError("Native tokenizer differs from the recipe manifest")
+            native = Tokenizer.from_file(str(path))
+            if native.token_to_id("<|endoftext|>") != native_config["eos"]:
+                raise ValueError("Unexpected native EOS ID")
+            (dataset,) = datasets
+            documents = encoded_recipe(dataset, self.groups, native, self.tokenizer, index, cursor,
+                                       native_config["eos"])
         print(f"READY recipe={self.args.recipe} decontamination_hashes={len(index)} "
               f"startup_seconds={time.monotonic() - self.started:.2f}", flush=True)
-        documents = encoded_recipe(dataset, self.groups, native, self.tokenizer, index, cursor, native_config["eos"])
         return packed_batches(documents, cursor=cursor)
 
     @contextmanager
     def batches(self, runtime):
         with super().batches(runtime) as stream:
+            if getattr(self, "flock_eval", False):
+                yield stream
+                return
             self.confirm_group = dist.new_group(backend="gloo", timeout=timedelta(minutes=45))
 
             def until_stop():
@@ -305,6 +339,8 @@ class RecipeRun(DCLMRun):
 
     def after_step(self, progress):
         local = super().after_step(progress)
+        if getattr(self, "flock_eval", False):
+            return None
         at_horizon = progress.step == TOTAL_STEPS
         if not at_horizon and not self.args.early_stop:
             return local
@@ -328,6 +364,8 @@ class RecipeRun(DCLMRun):
         return metrics
 
     def finalize(self, result):
+        if self.flock_eval:
+            return super().finalize(result)
         step = result.state.global_step
         if step != self.limit and not self.stop:
             raise RuntimeError("Unexpected training endpoint")
@@ -347,14 +385,25 @@ def main():
     parser.add_argument("--early-stop", action="store_true",
                         help="Stop after both local and official Paloma BPB meet the threshold.")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--checkpoint-every", type=int)
+    parser.add_argument("--attention", choices=("upwash_fa3", "flash_attention_4", "sdpa"),
+                        default="upwash_fa3")
     parser.add_argument("--recover", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not args.run_id or Path(args.run_id).name != args.run_id or args.run_id in {".", ".."}:
         parser.error("Invalid run ID")
+    if args.checkpoint_every is not None and args.checkpoint_every < 1:
+        parser.error("--checkpoint-every must be positive")
     if not 1 <= args.stop_after <= TOTAL_STEPS:
         parser.error("Invalid stop step")
     args.run_dir = ROOT / "runs" / args.run_id
-    args.attention = "upwash_fa3"
+    if args.attention == "flash_attention_4":
+        from flash_attn.cute import flash_attn_func
+
+        if torch.cuda.get_device_capability() != (10, 0):
+            raise RuntimeError("The FA4 recipe requires a Blackwell SM100 GPU")
+        if not flash_attn_func.__module__.startswith("flash_attn.cute"):
+            raise RuntimeError("The FA4 recipe requires the Dao-AILab CuTe implementation")
     if args.recover:
         status = recover(args)
         if job_id := os.environ.get("SLURM_JOB_ID"):

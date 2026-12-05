@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=upwash-dclm-paloma
 #SBATCH --account=ACD115198
-#SBATCH --partition=8gpus
+#SBATCH --partition=gb200_72gpu
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=8
@@ -10,21 +10,17 @@
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:?Submit from the Upwash repository root}"
+source scripts/gb200_env.sh
 run_root=/work/asciibase64/upwash/dclm-150m
 export TMPDIR="$run_root/tmp/$SLURM_JOB_ID"
 export HF_HOME="$run_root/cache/huggingface"
 export FLOCK_EVAL_HUB="$run_root/cache/eval-hub"
 export OMP_NUM_THREADS=4 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$TMPDIR"
-python="$PWD/.venv/bin/python"
-flock_venv="${DCLM_FLOCK_VENV:-/home/asciibase64/flock/.venv}"
-purelib='import sysconfig; print(sysconfig.get_paths()["purelib"])'
-upwash_site=$("$python" -c "$purelib")
-flock_site=$("$flock_venv/bin/python" -c "$purelib")
-export PYTHONPATH="$PWD/src:$PWD:$upwash_site:${flock_venv%/*}:$flock_site${PYTHONPATH:+:$PYTHONPATH}"
+python="$UPWASH_PYTHON"
 paloma_pin=65cd6fc59dba021b21db414fa5e8d7765ffbe5e6
 if [[ ! -d "$FLOCK_EVAL_HUB/allenai/paloma/$paloma_pin" ]]; then
-    "$flock_venv/bin/flock" eval hub pull "cerulean-labs/allenai/paloma@$paloma_pin" --to "$FLOCK_EVAL_HUB"
+    "$python" -c 'from flock.cli.main import main; main()' eval hub pull "cerulean-labs/allenai/paloma@$paloma_pin" --to "$FLOCK_EVAL_HUB"
 fi
 if [[ " $* " == *" --flock-run-id "* ]]; then
     set -a

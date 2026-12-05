@@ -151,3 +151,90 @@ def test_full_horizon_resume_evaluates_official_only_at_endpoint(monkeypatch, tm
         assert completion["stop_reason"] == "token_limit"
         assert completion["tokens"] == 29999890432
         assert (tmp_path / "final.pt").samefile(checkpoint)
+
+
+def test_dolma_source_blocks_match_full_stream_after_resume():
+    from scripts.dolma_150m import source_blocks
+
+    corpora = [list("abcdefg"), list("ABC"), list("1234")]
+
+    def open_at(source, row):
+        return iter(corpora[source][row:])
+
+    totals = [len(corpus) for corpus in corpora]
+    full = list(source_blocks(open_at, totals, (0, 0, 0), block_rows=2))
+    assert ["".join(block) for _, block in full] == ["ab", "AB", "12", "cd", "34", "ef", "C", "g"]
+    for index, (cursor, _) in enumerate(full):
+        assert list(source_blocks(open_at, totals, cursor, block_rows=2)) == full[index:]
+    assert list(source_blocks(open_at, totals, tuple(totals), block_rows=2)) == []
+
+
+def test_dolma_source_blocks_detect_stale_snapshot():
+    from scripts.dolma_150m import source_blocks
+
+    with pytest.raises(ValueError, match="ended prematurely"):
+        list(source_blocks(lambda source, row: iter(["one"]), [2], (0,), block_rows=2))
+
+
+def test_pile_raw_recipe_uses_pinned_training_rows_and_resumes(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import numpy as np
+    import pyarrow as pa
+
+    from scripts import pile_150m
+    from scripts import train_datadecide_recipes as runner
+
+    class Fragment:
+        fragment_id = 0
+
+        def to_batches(self, *, columns, batch_size):
+            assert columns == ["text"]
+            return [pa.record_batch([["a", "excluded", "b"]], names=columns)]
+
+    dataset = SimpleNamespace(
+        schema=pa.schema([("text", pa.string())]), count_rows=lambda: 3,
+        get_fragments=lambda: [Fragment()],
+    )
+    monkeypatch.setattr(pile_150m, "ROWS", 3)
+
+    def prepare_open(pin, *, org):
+        assert (pin, org) == (pile_150m.DATASET, pile_150m.ORG)
+        return (dataset,)
+
+    monkeypatch.setattr(pile_150m, "open_datasets", prepare_open)
+    manifest = tmp_path / "manifest.json"
+    pile_150m.prepare(manifest)
+
+    def open_datasets(pin, paloma, *, org):
+        assert pin == list(pile_150m.DATASET)
+        assert paloma == ["s3://flock-datasets/paloma", 1]
+        assert org == pile_150m.ORG
+        return dataset, object()
+
+    monkeypatch.setattr(runner, "open_datasets", open_datasets)
+    monkeypatch.setattr(runner, "load_tokenizer", lambda: SimpleNamespace(
+        encode_batch=lambda texts, **_: [SimpleNamespace(ids=[ord(text)]) for text in texts],
+    ))
+    class Index:
+        def __len__(self):
+            return 1
+
+        def is_contaminated(self, text):
+            return text == "excluded"
+
+    monkeypatch.setattr(runner, "paloma_data", lambda _: (Index(), ["validation"]))
+    pack = runner.packed_batches
+    monkeypatch.setattr(runner, "packed_batches", lambda docs, *, cursor: pack(
+        docs, cursor=cursor, seq_len=2, batch_size=1,
+    ))
+    args = SimpleNamespace(stop_after=2, resume=False, run_dir=tmp_path,
+                           attention="sdpa", manifest=manifest, recipe=pile_150m.RECIPE)
+    run = runner.RecipeRun(args)
+    stream = run.make_source((0, 0, 0))
+    first, cursor = next(stream)
+    second, _ = next(stream)
+
+    np.testing.assert_array_equal(first, [[runner.BOS, ord("a"), runner.EOS]])
+    np.testing.assert_array_equal(second, [[runner.EOS, runner.BOS, ord("b")]])
+    np.testing.assert_array_equal(next(run.make_source(cursor))[0], second)
