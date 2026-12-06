@@ -17,6 +17,15 @@ Read [docs/Architecture.md](docs/Architecture.md) and the relevant source and te
 - Submit all compute-intensive workloads on nano4 through Slurm with `sbatch`. This includes CPU- and GPU-intensive training, evaluation, benchmarks, data processing, and tests.
 - Store Slurm batch scripts under the repository's `scripts/` directory. From the repository root, submit a script with `sbatch scripts/<job>.sbatch`.
 
+## Lab 8
+
+- Use the official [MobileMoE-S](https://huggingface.co/facebook/MobileMoE-S-Base), [M](https://huggingface.co/facebook/MobileMoE-M-Base), or [L](https://huggingface.co/facebook/MobileMoE-L-Base) architecture and tokenizer. Initialize model weights from scratch. Ask the user to choose S or M when designing each new experiment. L requires an explicit request.
+- Each run allows at most one billion active parameters per token and 768 H200-hours. Count each unique weight used in a matrix multiplication for that token once, including selected and shared experts, the router and the output projection. Repeated applications of a weight count once. Pure embedding lookups are excluded.
+- For the approved campaign, implement the production changes and automatically submit all three stages on `h200_256gpu`. Use eight H200s with BF16 and FA3 per candidate. Run candidates in parallel. Multiple candidates may share an allocation, one eight-GPU node per candidate.
+- Use Flock DCLM v1 streaming, MobileMoE-S, native residual additions, original Muon per expert plus AdamW, and exactly 5,000,000,000 effective next-token targets per candidate. [Campaign recipe and operations](roadmap/034-lab8-mobilemoe.md) records the three sweeps and their fixed settings.
+- Sweep peak Muon LR `[0.0015, 0.0017, 0.002, 0.0025, 0.003]` across global batches `[32, 64, 128]` at AdamW multiplier 1.5 and WSD decay 40%. With the winner, sweep multiplier `[1.4, 1.5, 1.6]`, then decay `[20%, 30%, 40%]`. Identical controls reuse their checkpoint and three scores, for 19 distinct runs. The single submission owns evaluation and advancement through all three stages.
+- Log live progress to [cerulean-labs/lab8](https://flock.cerulean.works/cerulean-labs/lab8). Run the full Flock eval CLI suites `base_easy:qa_rc`, `basic_skills` and `mmlu`. Publish all three as `eval/suites/<suite>` on the training run. Rank complete rows by their equal-weight arithmetic mean. BPB may be used in smaller exploratory tests.
+
 ## Ownership and Editing Boundaries
 
 - The user owns production interfaces, implementation, and refactoring.

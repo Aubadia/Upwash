@@ -1,6 +1,8 @@
 # Implementation Progress
 
-Last updated: 2026-11-21 (Asia/Taipei).
+Last updated 2026-12-06 (Asia/Taipei).
+
+Completed campaign [034 — Lab 8 MobileMoE-S](034-lab8-mobilemoe.md) finished at 17:50 Taipei time. All 19 runs have three verified Flock suite scores. Muon LR 0.003, global batch 128, AdamW multiplier 1.4, and WSD decay 40% won with a 39.564% mean. The result and exported checkpoint are available, and the controller has closed the campaign. The previous handoff below is historical.
 
 Merge verification: merged `origin/main` at `5d989c7` into `feat/Adaptor`.
 Resolved the progress-log conflict by retaining both branches' records. Adapted
