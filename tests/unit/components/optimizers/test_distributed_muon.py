@@ -30,8 +30,8 @@ SETTINGS = {"lr": 0.02, "weight_decay": 0.05, "momentum": 0.95}
 # Upwash uses "match_rms_adamw", which scales by max(rows, cols); "original" scales by
 # sqrt(max(1, rows / cols)), so it also checks that a transposed matrix keeps its own shape's scale.
 ADJUST_LR_FNS = ["match_rms_adamw", "original"]
-# Over two ranks: the wide (8, 12) and tall (12, 8) matrices share one orientation, giving three
-# matrices (not a multiple of the world size); (6, 6) and (4, 10) are alone in their shape.
+# Five parameters over two ranks: an odd count (uneven split), wide, tall and square matrices,
+# and a repeated shape. With per-parameter ownership rank 1 owns the tall (12, 8) matrix.
 SHAPES = [(8, 12), (12, 8), (8, 12), (6, 6), (4, 10)]
 STEPS = 3
 

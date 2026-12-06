@@ -24,8 +24,8 @@ before launching the affected runs.
 ## Resume Here
 
 Lab 8 (2026-12-06): [038 — Distributed Muon](038-distributed-muon.md), on the local branch
-`feat/distributed-muon` (from `origin/main`). Step 1 tests are Red; the user implements
-`DistributedMuon` by hand. Vibe-coded Lab 8 work goes to `experiments/lab8`, not `main`.
+`feat/distributed-muon` (from `origin/main`). Step 1 is Green (Slurm 979611, 979612),
+uncommitted and under user review; next are the factory wiring and the 8-GPU benchmark. Vibe-coded Lab 8 work goes to `experiments/lab8`, not `main`.
 
 Current task (2026-11-22): [033 — Data pipeline](033-data-pipeline.md), on branch `feat/data-pipeline`. Started from `main` at `e2efe61` and merged `main` at `6142f34` (PR #17) on 2026-11-22. It was renumbered from 028 because PR #17 took 028–032.
 
