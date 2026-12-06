@@ -23,6 +23,10 @@ before launching the affected runs.
 
 ## Resume Here
 
+Lab 8 (2026-12-06): [038 — Distributed Muon](038-distributed-muon.md), on the local branch
+`feat/distributed-muon` (from `origin/main`). Step 1 tests are Red; the user implements
+`DistributedMuon` by hand. Vibe-coded Lab 8 work goes to `experiments/lab8`, not `main`.
+
 Current task (2026-11-22): [033 — Data pipeline](033-data-pipeline.md), on branch `feat/data-pipeline`. Started from `main` at `e2efe61` and merged `main` at `6142f34` (PR #17) on 2026-11-22. It was renumbered from 028 because PR #17 took 028–032.
 
 - Design: each source goes through Paloma decontamination, tokenization and packing into a token Lance dataset in Flock S3 once. Training mixes the token datasets by weight. Measured on a nano4 compute node: sequential Flock reads of 757–881 MB/s, random document reads of only 160–290 docs/s, tokenization of 5.5–7.3M tok/s per node.
