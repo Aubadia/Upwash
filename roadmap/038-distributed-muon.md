@@ -241,5 +241,36 @@ End-to-end benchmark with real forward/backward (`sbatch scripts/bench_lab8_opti
 Throughput rises 17% at batch 128 (a 5B-token run drops from about 3.5 to 3.0 hours) and 50% at
 batch 32; peak memory is unchanged (42.0 and 37.3 GiB).
 
-Next: wire both optimizers into `optimizer_for` behind a switch, agree with the teammate, and
-commit and push when the user asks.
+## Wiring and smoke run (2026-12-07)
+
+`optimizer_for(model, lr, multiplier, *, distributed=False)` in `src/upwash/mobilemoe.py`
+(teammate's file, edited locally): `distributed=True` swaps in `DistributedMuon` and
+`BucketedExpertMuon`; the default keeps the campaign's optimizers.
+`tests/unit/test_mobilemoe_optimizer_for.py` uses a stand-in module with MobileMoE's parameter
+names and checks that the switch changes only the classes, not the parameter partition or any
+hyperparameter. Red (Slurm 981234): `TypeError` for the unknown keyword, default case passing.
+Green (981243): 2 passed. Full suite (981244): 503 passed.
+
+Smoke run `sbatch scripts/smoke_lab8_distributed.sbatch <assets> /work/u7725908/lab8-smoke`
+(Slurm 981262; the worker's step on eight H200s, batch 32, 400 steps, synthetic learnable
+bigram data that depend only on step and rank, no Flock or wandb):
+
+| Run | Steps | Max abs CE difference vs campaign run | Mean CE, last 50 steps |
+| --- | --- | ---: | ---: |
+| campaign optimizers | 1-400 | | 1.4028 |
+| campaign optimizers, repeated | 1-400 | 1.66e-2 | 1.4029 |
+| DistributedMuon + BucketedExpertMuon | 1-400 | 1.33e-2 | 1.4028 |
+| distributed optimizers resumed from the campaign run's step-200 checkpoint | 201-400 | 1.06e-3 | 1.4029 |
+
+Cross entropy falls from 11.919 to 1.396 (the data's floor is ln 4 = 1.386). GPU training here is
+not bitwise reproducible (the repeated campaign run differs), and the distributed optimizers stay
+inside that run-to-run spread. A campaign-format checkpoint resumes under the distributed
+optimizers.
+
+Expert parallelism is not needed for MobileMoE-S: DDP fits in 42 GiB of 141 GiB. Revisit it for
+MobileMoE-M or L, or if an architecture change makes the total parameter count much larger.
+
+Jobs before 2026-12-07 01:40 ran on account ACD114087; the Lab 8 scripts now use ACD115198.
+
+Next: the MoE-related parallel work is done. Push `experiments/lab8-parallel` to a new branch
+when the user asks, and tell the teammate about `optimizer_for(..., distributed=True)`.

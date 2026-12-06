@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=bench-lab8-ns
-#SBATCH --account=ACD114087
+#SBATCH --account=ACD115198
 #SBATCH --partition=8gpus
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:8
