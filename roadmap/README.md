@@ -25,9 +25,14 @@ before launching the affected runs.
 
 ## Resume Here
 
-Lab 8 (2026-12-06): [038 — Distributed Muon](038-distributed-muon.md), on the local branch
-`feat/distributed-muon` (from `origin/main`). Step 1 is Green (Slurm 979611, 979612),
-uncommitted and under user review; next are the factory wiring and the 8-GPU benchmark. Vibe-coded Lab 8 work goes to `experiments/lab8`, not `main`.
+Lab 8 (2026-12-07): [038 — Distributed Muon](038-distributed-muon.md) is done on
+`experiments/lab8-parallel`, which contains `experiments/Hoops-and-Loops` (`b7293a7`). Call
+`optimizer_for(model, lr, multiplier, distributed=True)` in `src/upwash/mobilemoe.py` to split
+Newton-Schulz across DDP ranks (`DistributedMuon` for dense matrices, `BucketedExpertMuon` for
+experts). The default keeps the campaign's optimizers. On eight H200s a MobileMoE-S step drops
+from 664.9 to 569.1 ms at batch 128 and from 302.2 to 201.4 ms at batch 32. A 400-step smoke run
+stays within run-to-run noise and resumes from a campaign checkpoint. All Lab 8 work stays on
+this branch; `main` takes only hand-written or user-reviewed code.
 
 Current task (2026-11-22): [033 — Data pipeline](033-data-pipeline.md), on branch `feat/data-pipeline`. Started from `main` at `e2efe61` and merged `main` at `6142f34` (PR #17) on 2026-11-22. It was renumbered from 028 because PR #17 took 028–032.
 

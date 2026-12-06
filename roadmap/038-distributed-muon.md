@@ -1,10 +1,10 @@
 # 038 — Distributed Muon
 
-Lab 8 framework work on the local branch `feat/distributed-muon`, from `origin/main` at
-`5065cec`. The production code goes to `main` by PR after the user reviews it (`main` holds
-hand-written or user-reviewed code only). Vibe-coded Lab 8 work lives on `experiments/lab8`,
-which merges this branch when it needs it. Task numbers 034–037 are taken by Lab 7 records on
-the experiment branches.
+Lab 8 framework work. The user-reviewed `DistributedMuon` was written on `feat/distributed-muon`,
+from `origin/main` at `5065cec`, and can go to `main` by PR (`main` holds hand-written or
+user-reviewed code only). Everything else for Lab 8 lives on `experiments/lab8-parallel`, which
+contains the teammate's `experiments/Hoops-and-Loops` and merges `feat/distributed-muon`. Task
+numbers 034–037 are taken by Lab 7 records on the experiment branches.
 
 ## Goal
 
