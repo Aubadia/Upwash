@@ -11,7 +11,9 @@ from transformers import AutoConfig, AutoModelForCausalLM
 from transformers.masking_utils import create_causal_mask
 
 from upwash.components.kernels.fa3 import register_upwash_fa3_wrapper
+from upwash.components.optimizers.bucketed_muon import BucketedExpertMuon
 from upwash.components.optimizers.combined import CombinedOptimizer
+from upwash.components.optimizers.distributed_muon import DistributedMuon
 from upwash.components.optimizers.expert_muon import ExpertMuon
 
 REVISION = "d652af6d8df8391bb9e98c77bbd496d3a5efd478"
@@ -147,7 +149,12 @@ class RoutingObjective(torch.nn.Module):
             layer.expert_bias.add_((counts.mean() - counts).sign(), alpha=0.001)
 
 
-def optimizer_for(model, lr, multiplier):
+def optimizer_for(model, lr, multiplier, *, distributed=False):
+    """distributed=True splits Newton-Schulz across DDP ranks with the same math and state."""
+    if distributed:
+        dense_muon, expert_muon = DistributedMuon, BucketedExpertMuon
+    else:
+        dense_muon, expert_muon = torch.optim.Muon, ExpertMuon
     experts, matrices, companion = [], [], []
     for name, parameter in model.named_parameters():
         if not parameter.requires_grad:
@@ -160,8 +167,8 @@ def optimizer_for(model, lr, multiplier):
             companion.append(parameter)
     decay = 0.0175 / model.config.hidden_size
     return CombinedOptimizer([
-        torch.optim.Muon(matrices, lr=lr, momentum=0.9, weight_decay=decay, adjust_lr_fn="original"),
-        ExpertMuon(experts, lr=lr, momentum=0.9, weight_decay=decay),
+        dense_muon(matrices, lr=lr, momentum=0.9, weight_decay=decay, adjust_lr_fn="original"),
+        expert_muon(experts, lr=lr, momentum=0.9, weight_decay=decay),
         torch.optim.AdamW(companion, lr=lr * multiplier, betas=(0.9, 0.99),
                           weight_decay=decay, fused=companion[0].is_cuda),
     ])
