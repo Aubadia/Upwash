@@ -33,6 +33,8 @@ shard checkpoint recovery and export passed in 984343. The controller handles
 final-only Flock evaluation and one combination if a gate and any embedding
 variant both beat the existing 39.564253% baseline. Inspect the new campaign
 ledger under `$LAB8_ROOT/s-arch-5b-v1/` for current jobs and final results.
+All six candidates have live Flock training metrics. STEM-half resumed its
+launch on job 984444 after the original node failed to read the DCLM manifest.
 
 Lab 8 (2026-12-07): [038 — Distributed Muon](038-distributed-muon.md) is done on
 `experiments/lab8-parallel`, which contains `experiments/Hoops-and-Loops` (`b7293a7`). Call

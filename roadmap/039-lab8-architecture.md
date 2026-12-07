@@ -58,3 +58,11 @@ and the comparison report are pending those full-suite results.
 | STEM third | [m804ff7d946be655](https://flock.cerulean.works/cerulean-labs/lab8/runs/m804ff7d946be655) |
 | STEM half | [m84dfe485c9a98e7](https://flock.cerulean.works/cerulean-labs/lab8/runs/m84dfe485c9a98e7) |
 | STEM all | [m8bff20cb8a1bc5b](https://flock.cerulean.works/cerulean-labs/lab8/runs/m8bff20cb8a1bc5b) |
+
+Training source is recorded on the local experiment branch at `60bc990`.
+Task `984369_4` exhausted its S3 manifest retries on 25a-hgpn171 before the
+first update. Job 984420 excluded that node from subsequent allocations. The
+controller charged the 0.889 H200-hours and resubmitted only STEM-half as
+984444 on 25a-hgpn151. It reused the same Flock run. All six training runs
+subsequently returned nonzero target counts and finite losses from the Flock
+API, including 2,621,440 targets for the replacement STEM-half run.
