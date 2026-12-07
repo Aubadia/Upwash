@@ -1,6 +1,6 @@
 # Implementation Progress
 
-Last updated 2026-12-06 (Asia/Taipei).
+Last updated 2026-12-07 (Asia/Taipei).
 
 Completed campaign [034 — Lab 8 MobileMoE-S](034-lab8-mobilemoe.md) finished at 17:50 Taipei time. All 19 runs have three verified Flock suite scores. Muon LR 0.003, global batch 128, AdamW multiplier 1.4, and WSD decay 40% won with a 39.564% mean. The result and exported checkpoint are available, and the controller has closed the campaign. The previous handoff below is historical.
 
@@ -24,6 +24,15 @@ grant counts, and the official final configuration remain clarification items
 before launching the affected runs.
 
 ## Resume Here
+
+[039 — Lab 8 architecture ablations](039-lab8-architecture.md) is running on
+`experiments/lab8-parallel`. Slurm submission 984360 launched array 984369 for
+headwise/elementwise G1, Gemma 4 PLE, and shared-expert STEM at three densities.
+The full CPU regression passed 511 tests. Full-size eight-H200 capacity,
+shard checkpoint recovery and export passed in 984343. The controller handles
+final-only Flock evaluation and one combination if a gate and any embedding
+variant both beat the existing 39.564253% baseline. Inspect the new campaign
+ledger under `$LAB8_ROOT/s-arch-5b-v1/` for current jobs and final results.
 
 Lab 8 (2026-12-07): [038 — Distributed Muon](038-distributed-muon.md) is done on
 `experiments/lab8-parallel`, which contains `experiments/Hoops-and-Loops` (`b7293a7`). Call

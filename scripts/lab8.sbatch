@@ -12,6 +12,10 @@ case "$1" in
         export CUDA_VISIBLE_DEVICES=""
         shift
         exec .venv/bin/python -m pytest -q -p no:cacheprovider --tb=short "${@:-tests/}" ;;
+    submit-architecture)
+        export LAB8_EXPERIMENT=architecture
+        shift
+        exec .venv/bin/python -m scripts.lab8_campaign submit --max-jobs 6 "$@" ;;
     control)
         exec .venv/bin/python -m scripts.lab8_campaign tick ;;
     recover)

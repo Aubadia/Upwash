@@ -64,13 +64,15 @@ def register(assets: Path):
     module.MobileMoEPreTrainedModel._can_set_attn_implementation = classmethod(lambda cls: True)
     module.create_causal_mask = mask
     module.MobileMoEForCausalLM._tied_weights_keys = {"lm_head.weight": "model.embed_tokens.weight"}
+    from upwash.mobilemoe_architecture import install
+    install(module)
     AutoConfig.register("mobilemoe", module.MobileMoEConfig, exist_ok=True)
     AutoModelForCausalLM.register(module.MobileMoEConfig, module.MobileMoEForCausalLM, exist_ok=True)
     register_upwash_fa3_wrapper()
     return module
 
 
-def build_model(assets, *, tiny=False, backend="upwash_fa3"):
+def build_model(assets, *, tiny=False, backend="upwash_fa3", architecture=None, sharded=False):
     register(assets)
     config = AutoConfig.from_pretrained(assets, local_files_only=True, trust_remote_code=False)
     if tiny:
@@ -81,7 +83,23 @@ def build_model(assets, *, tiny=False, backend="upwash_fa3"):
         config.no_rope_layers, config.layer_types = [1], ["full_attention"]
         config.bos_token_id, config.eos_token_id = 1, 2
     config.use_cache = False
-    return AutoModelForCausalLM.from_config(config, dtype=torch.float32, attn_implementation=backend)
+    if architecture is not None:
+        config.upwash_architecture = architecture
+    from upwash.mobilemoe_architecture import ShardedTable, shard_tables
+    if sharded:
+        from upwash.components.stem.parallel import initialize_stem_process_group
+        initialize_stem_process_group(torch.distributed.get_world_size())
+    scope = shard_tables.set(sharded)
+    try:
+        model = AutoModelForCausalLM.from_config(config, dtype=torch.float32, attn_implementation=backend)
+    finally:
+        shard_tables.reset(scope)
+    if sharded:
+        for index, table in enumerate(m for m in model.modules() if isinstance(m, ShardedTable)):
+            seed = 42000 + index * torch.distributed.get_world_size() + torch.distributed.get_rank()
+            rng = torch.Generator(device=table.weight.device).manual_seed(seed)
+            torch.nn.init.normal_(table.weight, std=config.initializer_range, generator=rng)
+    return model
 
 
 def grouped_route(layer, hidden_states):
@@ -161,7 +179,8 @@ def optimizer_for(model, lr, multiplier, *, distributed=False):
             continue
         if parameter.ndim == 3 and ".experts." in name:
             experts.append(parameter)
-        elif parameter.ndim == 2 and not name.endswith(("embed_tokens.weight", "lm_head.weight")):
+        elif parameter.ndim == 2 and not name.endswith(("embed_tokens.weight", "lm_head.weight",
+                                                        "embed_tokens_per_layer.weight", "token_table.weight")):
             matrices.append(parameter)
         else:
             companion.append(parameter)

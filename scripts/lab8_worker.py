@@ -51,8 +51,20 @@ def train(recipe):
         raise RuntimeError("Lab 8 requires eight H200s for each candidate")
     started = time.monotonic()
     torch.manual_seed(42)
-    model = build_model(ASSETS).to(runtime.device)
+    from upwash.mobilemoe_checkpoint import table_parameters, load_training, save_training, export_model, clip_gradients
+    architecture = getattr(recipe, "architecture", None)
+    model = build_model(ASSETS, architecture=architecture,
+                        sharded=bool(architecture and architecture["stem_layers"])).to(runtime.device)
+    tables = table_parameters(model)
+    if architecture:
+        from upwash.mobilemoe_architecture import active_matrix_weights
+        active = active_matrix_weights(model)
+        if active != recipe.metadata["active_parameters"] or active > 1_000_000_000:
+            raise ValueError(f"Model has {active} active matrix weights; check the architecture recipe")
     objective = RoutingObjective(model)
+    if tables:
+        torch.nn.parallel.DistributedDataParallel._set_params_and_buffers_to_ignore_for_model(
+            objective, [f"model.{name}" for name in tables])
     ddp = torch.nn.parallel.DistributedDataParallel(objective, device_ids=[rank],
                                                     gradient_as_bucket_view=True)
     optimizer = optimizer_for(model, recipe.lr, recipe.multiplier)
@@ -64,16 +76,9 @@ def train(recipe):
     out.mkdir(parents=True, exist_ok=True)
     checkpoint = out / "latest.pt"
     if checkpoint.exists():
-        saved = torch.load(checkpoint, map_location="cpu", weights_only=True, mmap=True)
-        if saved["config"] != recipe.metadata:
-            raise ValueError("Checkpoint recipe mismatch")
-        model.load_state_dict(saved["model"])
-        for opt, state in zip(optimizer.optimizers, saved["optimizers"], strict=True):
-            opt.load_state_dict(state)
-        seen, step, cursor = saved["seen"], saved["step"], saved["cursor"]
+        seen, step, cursor = load_training(checkpoint, model, optimizer, tables, recipe.metadata)
         scheduler.update = step + 1
         scheduler._apply_lr()
-        del saved
         if rank == 0:
             print(f"{recipe.name} step={step} tokens={seen} restored from checkpoint", flush=True)
     log = tracker(recipe, resume=step > 0) if rank == 0 else None
@@ -114,7 +119,7 @@ def train(recipe):
                 loss.backward()
             totals.add_(torch.stack([ce.detach(), z.detach()]))
             counts = load if counts is None else counts + load
-        norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
+        norm = clip_gradients(model, tables)
         rates = [float(opt.param_groups[0]["lr"]) for opt in optimizer.optimizers]
         optimizer.step()
         scheduler.step()
@@ -144,21 +149,18 @@ def train(recipe):
                             device=runtime.device)
         dist.broadcast(save, src=0)
         if save.item():
-            if rank == 0:
-                temporary = checkpoint.with_suffix(".tmp")
-                torch.save({"model": model.state_dict(), "optimizers": [opt.state_dict() for opt in optimizer.optimizers],
-                            "seen": seen, "step": step, "cursor": cursor, "config": recipe.metadata}, temporary)
-                temporary.replace(checkpoint)
-            dist.barrier()
+            save_training(checkpoint, model, optimizer, tables, {
+                "seen": seen, "step": step, "cursor": cursor, "config": recipe.metadata})
             last_save = time.monotonic()
     if pool:
         pool.shutdown()
+    export_model(model, tables, out / "export")
     if rank == 0:
-        model.set_attn_implementation("sdpa")
-        model.save_pretrained(out / "export")
         AutoTokenizer.from_pretrained(ASSETS).save_pretrained(out / "export")
         log.finish()
-        write_json(out / "trained.json", {"config": recipe.metadata, "tokens": seen, "step": step})
+        total = sum(p.numel() for p in model.parameters()) + (WORLD-1)*sum(p.numel() for p in tables.values())
+        write_json(out / "trained.json", {"config": recipe.metadata, "tokens": seen, "step": step,
+                                          "total_parameters": total})
     dist.barrier()
     teardown_runtime(runtime)
 
@@ -239,6 +241,8 @@ if __name__ == "__main__":
         raise SystemExit(0)
     if args.recipe is None:
         parser.error("train and eval require a recipe file")
-    chosen = Recipe(**json.loads(args.recipe.read_text()))
+    from scripts.lab8_architecture import ArchitectureRecipe
+    settings = json.loads(args.recipe.read_text())
+    chosen = (ArchitectureRecipe if "gate" in settings else Recipe)(**settings)
     (train if args.action == "train" else evaluate)(chosen)
 

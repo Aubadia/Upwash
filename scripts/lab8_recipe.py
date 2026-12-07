@@ -14,7 +14,8 @@ SUITES = ("base_easy:qa_rc", "basic_skills", "mmlu")
 ROOT = Path(os.environ.get("LAB8_ROOT", f"/work/{os.environ['USER']}/upwash/lab8"))
 REVISION = "d652af6d8df8391bb9e98c77bbd496d3a5efd478"
 ASSETS = ROOT / "assets" / REVISION
-CAMPAIGN = ROOT / "s-5b-v1"
+ARCHITECTURE_CAMPAIGN = os.environ.get("LAB8_EXPERIMENT") == "architecture"
+CAMPAIGN = ROOT / ("s-arch-5b-v1" if ARCHITECTURE_CAMPAIGN else "s-5b-v1")
 
 
 def prepare_assets():

@@ -14,6 +14,8 @@ import time
 import uuid
 
 from scripts.lab8_recipe import CAMPAIGN, ROOT, TOKENS, WORLD, Recipe, candidates, select, write_json
+from scripts.lab8_recipe import ARCHITECTURE_CAMPAIGN
+from scripts import lab8_architecture as architecture
 
 LEDGER = CAMPAIGN / "ledger.json"
 BATCH = "scripts/lab8.sbatch"
@@ -205,6 +207,10 @@ def estimate(ledger, now=None):
     """Project the critical path from observed rates, assuming concurrent available nodes."""
     if ledger.get("finished"):
         return {"completed_at":ledger.get("completed_at")}
+    if ARCHITECTURE_CAMPAIGN:
+        return {"stage": ledger.get("stage", 1), "progress": {
+            p.parent.name: json.loads(p.read_text())["train/total_tokens_seen"]
+            for p in (CAMPAIGN/"runs").glob("*/progress.json")}}
     now = now or time.time()
     stage = ledger.get("stage",1)
     previous = ledger.get("winners",{}).get(str(stage-1))
@@ -340,8 +346,17 @@ def tick(ledger, *, kickoff=False):
     prior_wave_count = recoveries[-1]["wave_count"] if recoveries else 0
     prior_jobs = {wave["job"] for wave in ledger["waves"][:prior_wave_count]}
     winner = None
-    for stage in (1,2,3):
-        chosen = candidates(stage,winner)
+    for stage in ((1,2) if ARCHITECTURE_CAMPAIGN else (1,2,3)):
+        if ARCHITECTURE_CAMPAIGN:
+            if stage == 1:
+                chosen = architecture.singles()
+            else:
+                combo = architecture.combination()
+                if combo is None:
+                    break
+                chosen = [combo]
+        else:
+            chosen = candidates(stage,winner)
         incomplete = [r for r in chosen if not (r.directory/"score.json").exists()]
         if not incomplete:
             winner,score = select(chosen)
@@ -376,11 +391,22 @@ def tick(ledger, *, kickoff=False):
                     raise
         write_json(LEDGER,ledger)
         return
+    if ARCHITECTURE_CAMPAIGN:
+        if any(state in LIVE for history in by_run.values() for _, _, state, _ in history):
+            return
+        combo = architecture.combination()
+        grid = architecture.singles() + ([combo] if combo else [])
+        result = architecture.report(grid, by_run)
+        write_json(CAMPAIGN/"result.json", result)
+        temporary = CAMPAIGN/".result.md.tmp"
+        temporary.write_text(architecture.markdown_report(result))
+        temporary.replace(CAMPAIGN/"result.md")
     ledger["finished"] = True
     ledger["completed_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
     write_json(LEDGER,ledger)
-    write_json(CAMPAIGN/"result.json",{"finished":ledger["completed_at"],
-               "stages":ledger["winners"],"final_run":winner.run_id,"final_config":winner.metadata})
+    if not ARCHITECTURE_CAMPAIGN:
+        write_json(CAMPAIGN/"result.json",{"finished":ledger["completed_at"],
+                   "stages":ledger["winners"],"final_run":winner.run_id,"final_config":winner.metadata})
 
 
 def main():
@@ -394,6 +420,9 @@ def main():
         allocation(*args.args)
         return
     if args.action == "preview":
+        if ARCHITECTURE_CAMPAIGN:
+            print(json.dumps([r.metadata for r in architecture.singles()], indent=2))
+            return
         print(json.dumps({"stage1":[r.metadata for r in candidates(1)],"stage2_multipliers":[1.4,1.5,1.6],
                           "stage3_decay":[.2,.3,.4],"new_runs":[15,2,2],"tokens_per_run":TOKENS},indent=2))
         return
@@ -410,10 +439,14 @@ def main():
     if args.action == "submit":
         from scripts.lab8_recipe import prepare_assets
         prepare_assets()
+        if ARCHITECTURE_CAMPAIGN:
+            architecture.read_scores(architecture.baseline(), architecture.control_directory())
     with (CAMPAIGN/"control.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         ledger = json.loads(LEDGER.read_text()) if LEDGER.exists() else {
             "max_jobs":args.max_jobs,"waves":[],"winners":{},"stage":1}
+        if args.action == "submit" and args.exclude_node:
+            ledger["excluded_nodes"] = sorted(set(ledger.get("excluded_nodes", ())) | set(args.exclude_node))
         try:
             if args.action == "recover":
                 recover(ledger, args.exclude_node)
